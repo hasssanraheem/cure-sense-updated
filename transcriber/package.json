@@ -1,0 +1,11 @@
+{
+  "name": "curesense-transcriber",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "transcription-service.js",
+  "scripts": { "start": "node transcription-service.js" },
+  "dependencies": {
+    "echogarden": "^1.0.0",
+    "ws": "^8.14.0"
+  }
+}

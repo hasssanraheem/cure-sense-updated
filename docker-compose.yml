@@ -1,0 +1,136 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: curesense-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: curesense
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  mongo-gui:
+    image: ugleiton/mongo-gui
+    container_name: curesense-mongo-gui
+    restart: unless-stopped
+    ports:
+      - "4321:4321"
+    environment:
+      - MONGO_URL=mongodb://mongo:27017
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  transcriber:
+    build:
+      context: ./transcriber
+      dockerfile: Dockerfile
+    container_name: curesense-transcriber
+    restart: unless-stopped
+    ports:
+      - "45054:45054"
+    environment:
+      - TRANSCRIBER_PORT=45054
+      - NODE_ENV=production
+    volumes:
+      - transcriber_models:/root/.cache/echogarden
+    networks:
+      - curesense-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').createConnection(45054,'localhost').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    develop:
+      watch:
+        - action: sync
+          path: ./transcriber
+          target: /app
+          ignore:
+            - node_modules/
+        - action: rebuild
+          path: ./transcriber/package.json
+
+  backend:
+    build: ./backend
+    container_name: curesense-backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    env_file:
+      - ./backend/.env
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017/curesense
+      - TRANSCRIBER_HOST=transcriber
+      - TRANSCRIBER_PORT=45054
+    depends_on:
+      mongo:
+        condition: service_healthy
+      transcriber:
+        condition: service_healthy
+    networks:
+      - default
+      - curesense-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    develop:
+      watch:
+        - action: sync
+          path: ./backend
+          target: /app
+          ignore:
+            - node_modules/
+        - action: rebuild
+          path: ./backend/package.json
+
+  web:
+    build: ./web
+    container_name: curesense-web
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: rebuild
+          path: ./web/src
+        - action: rebuild
+          path: ./web/package.json
+
+  patient-portal:
+    build: ./mobile
+    container_name: curesense-patient-portal
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    depends_on:
+      backend:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: rebuild
+          path: ./mobile/src
+        - action: rebuild
+          path: ./mobile/package.json
+
+networks:
+  curesense-network:
+    driver: bridge
+
+volumes:
+  mongo_data:
+  transcriber_models:
