@@ -6,10 +6,12 @@ import {
   TouchableWithoutFeedback,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import VoiceRecorder from '../../src/components/VoiceRecorder';
 import { diagnoseApi } from '../../src/api/diagnose';
 import { COLORS } from '../../src/theme';
+import { consumePendingSymptomText } from '../../src/bodySymptomState';
 
 
 export default function DiagnoseScreen() {
@@ -70,6 +72,12 @@ export default function DiagnoseScreen() {
   useEffect(() => {
     if (messages.length) scrollToBottom();
   }, [messages.length, scrollToBottom]);
+
+  // Pick up symptom text returned from PointOnBody screen
+  useFocusEffect(useCallback(() => {
+    const text = consumePendingSymptomText();
+    if (text) setInput(text);
+  }, []));
 
   const newChat = useCallback(() => {
     Alert.alert(
@@ -243,6 +251,17 @@ export default function DiagnoseScreen() {
             />
           </View>
         )}
+
+        {/* ── Point on Body toolbar ────────────────────────────────────── */}
+        <View style={styles.toolbarRow}>
+          <TouchableOpacity
+            style={styles.bodyBtn}
+            onPress={() => router.push('/(portal)/point-on-body')}
+          >
+            <Ionicons name="body-outline" size={16} color="#0891b2" />
+            <Text style={styles.bodyBtnText}>Point on Body</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* ── Pinned input row ─────────────────────────────────────────── */}
         <View style={styles.inputRow}>
@@ -446,6 +465,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
+
+  // ── Point on Body toolbar ─────────────────────────────────────────────────
+  toolbarRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#fff',
+    borderTopWidth: 1,
+    borderTopColor: COLORS.gray200,
+  },
+  bodyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#0891b2',
+  },
+  bodyBtnText: { fontSize: 13, fontWeight: '600', color: '#0891b2' },
 
   // ── Input row ─────────────────────────────────────────────────────────────
   inputRow: {

@@ -68,6 +68,10 @@ export default function PortalLayout() {
         name="session-detail"
         options={{ href: null }}
       />
+      <Tabs.Screen
+        name="point-on-body"
+        options={{ href: null }}
+      />
     </Tabs>
   );
 }
