@@ -18,12 +18,14 @@ RUN npm install && \
     # macOS silently ignores the mismatch; Linux doesn't. Fix with a symlink.
     ln -s api /app/node_modules/echogarden/dist/API
 
+# Pre-download the Whisper medium model into the image layer so the container
+# starts instantly with no cold-start download. This layer is Docker-cached and
+# only re-runs when package.json or warmup.js changes.
+COPY warmup.js ./
+RUN node warmup.js
+
 COPY . .
 
 EXPOSE 45054
-
-# Echogarden downloads Whisper model weights to /root/.cache/echogarden on first use.
-# Mount a named volume at that path (see docker-compose.yml: transcriber_models)
-# so the multi-GB models survive container restarts and re-deploys.
 
 CMD ["node", "transcription-service.js"]

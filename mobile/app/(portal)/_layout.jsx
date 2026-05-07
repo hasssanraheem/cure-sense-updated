@@ -64,6 +64,10 @@ export default function PortalLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={color} />,
         }}
       />
+      <Tabs.Screen
+        name="session-detail"
+        options={{ href: null }}
+      />
     </Tabs>
   );
 }

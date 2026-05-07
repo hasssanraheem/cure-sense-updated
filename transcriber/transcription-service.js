@@ -37,10 +37,8 @@ import * as echogarden from 'echogarden';
 const PORT = parseInt(process.env.TRANSCRIBER_PORT || '45054', 10);
 // onnxruntime-node (CPU) only supports float32 ONNX models.
 // large-v3-turbo is fp16 (GPU-only). large-v1/v2/v3 are size-blocked by echogarden.
-// medium echogarden ONNX is ~1.5 GB — too large to download within any reasonable
-// per-request timeout on CPU. small (~500 MB) downloads in ~2 min and runs on CPU.
-// Upgrade to medium/large via whisper.cpp when a GPU or pre-baked volume is available.
-const REQUEST_TIMEOUT_MS = 600_000; // 10 minutes — covers cold-start model download
+// medium is the largest fp32 model that runs on CPU — pre-downloaded at image build time.
+const REQUEST_TIMEOUT_MS = 600_000;
 const WHISPER_MODEL = 'small';
 
 // ─── Logger ───────────────────────────────────────────────────────────────────
@@ -159,67 +157,50 @@ async function transcribe(audioBuffer, format) {
     }))
   );
 
-  // ── STEP 2a: Urdu text → English text (text-to-text translation) ───────────
+  // ── STEP 2: Urdu text → English via translateText() ───────────────────────
+  // translateText() is a fast text-to-text call (not another Whisper pass),
+  // so it adds minimal latency. The result is in translateResult.translatedText.
   let englishText = '';
   let methodUsed = '';
 
   try {
-    log('INFO', 'Step 2a: translateText() — Urdu text → English');
+    log('INFO', 'Step 2: translateText() — Urdu → English');
 
     const translateResult = await echogarden.translateText(urduText, {
       targetLanguage: 'en',
     });
 
-    // echogarden translateText result structure (v1.x):
-    //   { lines: [{ translatedText: '...' }], translatedText: '...', transcript: '<original>' }
-    // We walk every known field until we find non-Urdu text.
+    // echogarden v1.x returns: { translatedText, text (=original), translationPairs, ... }
     if (typeof translateResult === 'string') {
       englishText = translateResult;
     } else {
       const candidates = [
         translateResult.translatedText,
         translateResult.lines?.[0]?.translatedText,
-        translateResult.text,
       ];
       englishText = candidates.find(
-        (c) => typeof c === 'string' && c.trim().length > 0 && c !== urduText
+        (c) => typeof c === 'string' && c.trim().length > 0 && c !== urduText,
       ) ?? '';
     }
-    log('DEBUG', `translateResult keys: ${Object.keys(translateResult ?? {}).join(', ')}`);
-    log('DEBUG', `translatedText field: ${translateResult?.translatedText?.slice?.(0,80)}`);
 
-    methodUsed = 'two-step: whisper-ur + translateText';
-    log('INFO', `Step 2a success. English (${englishText.length} chars): "${englishText.slice(0, 100)}"`);
+    methodUsed = 'whisper-ur (beamSize=1) + translateText';
+    log('INFO', `Step 2 success. English (${englishText.length} chars): "${englishText.slice(0, 100)}"`);
 
-  } catch (step2aErr) {
-    // ── STEP 2b: FALLBACK — audio → English directly via Whisper translate task
-    //
-    // Whisper has a built-in "translate" task that reads audio in any language
-    // and outputs English transcription in one shot. We still surface the Urdu
-    // text from step 1.
-    log('WARN', `Step 2a failed (${step2aErr.message}). Falling back to Whisper translate task on audio.`);
-
+  } catch (step2Err) {
+    // Fallback: Whisper translate task on the original audio
+    log('WARN', `translateText failed (${step2Err.message}). Falling back to Whisper translate task.`);
     try {
-      log('INFO', 'Step 2b: recognize() — Whisper (task: translate, language: ur)');
-
-      const fallbackResult = await echogarden.recognize(audioBuffer, {
+      const fallback = await echogarden.recognize(audioBuffer, {
         engine: 'whisper',
         language: 'ur',
-        whisper: {
-          model: WHISPER_MODEL,
-          task: 'translate',
-          language: 'ur',
-        },
+        whisper: { model: WHISPER_MODEL, task: 'translate', language: 'ur' },
       });
-
-      englishText = fallbackResult.transcript ?? '';
-      methodUsed = 'fallback: whisper translate-task on audio';
-      log('INFO', `Step 2b success. English (${englishText.length} chars): "${englishText.slice(0, 100)}"`);
-
-    } catch (step2bErr) {
-      // Both translation strategies failed — surface the error upstream.
-      log('ERROR', `Step 2b also failed: ${step2bErr.message}`);
-      throw new Error(`Translation failed — step2a: ${step2aErr.message} | step2b: ${step2bErr.message}`);
+      englishText = fallback.transcript ?? '';
+      methodUsed = 'whisper-ur + whisper-translate (fallback)';
+      log('INFO', `Fallback success. English (${englishText.length} chars): "${englishText.slice(0, 100)}"`);
+    } catch (fbErr) {
+      log('ERROR', `Fallback also failed: ${fbErr.message}`);
+      throw new Error(`Translation failed: ${step2Err.message} | fallback: ${fbErr.message}`);
     }
   }
 

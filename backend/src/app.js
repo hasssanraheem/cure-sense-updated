@@ -1,8 +1,9 @@
 const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
-const userRoutes  = require('./modules/user/user.routes');
-const voiceRoutes = require('./routes/voice.routes');
+const userRoutes     = require('./modules/user/user.routes');
+const voiceRoutes    = require('./routes/voice.routes');
+const diagnoseRoutes = require('./modules/diagnose/diagnose.routes');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
@@ -31,6 +32,7 @@ app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 app.use('/api/v1', userRoutes);
 app.use('/api/v1', voiceRoutes);
+app.use('/api/v1/diagnose', diagnoseRoutes);
 
 app.use(errorHandler);
 

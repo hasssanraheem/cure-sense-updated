@@ -39,8 +39,6 @@ services:
     environment:
       - TRANSCRIBER_PORT=45054
       - NODE_ENV=production
-    volumes:
-      - transcriber_models:/root/.cache/echogarden
     networks:
       - curesense-network
     healthcheck:
@@ -133,4 +131,3 @@ networks:
 
 volumes:
   mongo_data:
-  transcriber_models:
