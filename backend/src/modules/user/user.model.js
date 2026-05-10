@@ -55,8 +55,28 @@ const userSchema = new mongoose.Schema(
     passwordResetToken: { type: String, select: false },
     passwordResetExpires: { type: Date, select: false },
     profile: { type: profileSchema, default: () => ({}) },
+
+    // All registered doctors visible to this patient (populated on doctor approval)
+    assignedDoctors: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+
+    rejectionReason: { type: String },
+    rejectedAt:      { type: Date },
+
+    // Account lifecycle status — doctors start pending until admin approves
+    accountStatus: {
+      type:    String,
+      enum:    ['pending', 'approved', 'active', 'rejected'],
+      default: 'active',
+    },
   },
   { timestamps: true }
 );
+
+// Doctors default to pending until approved; patients and admins stay active
+userSchema.pre('save', function () {
+  if (this.isNew && this.role === 'doctor' && this.accountStatus === 'active') {
+    this.accountStatus = 'pending';
+  }
+});
 
 module.exports = mongoose.model('User', userSchema);

@@ -8,6 +8,20 @@ const { sendPasswordResetEmail } = require('../../utils/email');
 const createError = (message, statusCode) =>
   Object.assign(new Error(message), { statusCode });
 
+// Static accounts that have no DB record
+const STATIC_PROFILES = {
+  'admin-static': {
+    _id: 'admin-static', email: 'admin@curesense.com', role: 'admin',
+    isActive: true, isApproved: true, accountStatus: 'active',
+    profile: { firstName: 'Admin', lastName: 'CureSense' },
+  },
+  'testdoctor-static': {
+    _id: 'testdoctor-static', email: 'testdoctor@curesense.com', role: 'doctor',
+    isActive: true, isApproved: true, accountStatus: 'active',
+    profile: { firstName: 'Test', lastName: 'Doctor', specialization: 'General Physician' },
+  },
+};
+
 const logInteraction = (userId, actionType, metadata = {}) => {
   InteractionHistory.create({ userId, actionType, metadata }).catch(() => {});
 };
@@ -46,6 +60,40 @@ const register = async ({ email, password, role, profile = {} }) => {
 };
 
 const login = async (email, password) => {
+  // ─── STATIC ADMIN ACCOUNT ──────────────────────────────────────────────────
+  if (email === 'admin@curesense.com' && password === 'Admin@CS2024') {
+    const tokens = generateTokens('admin-static', 'admin');
+    return {
+      user: {
+        _id: 'admin-static',
+        email: 'admin@curesense.com',
+        role: 'admin',
+        isActive: true,
+        isApproved: true,
+        accountStatus: 'active',
+        profile: { firstName: 'Admin', lastName: 'CureSense' },
+      },
+      ...tokens,
+    };
+  }
+
+  // ─── STATIC TEST DOCTOR ACCOUNT (pre-approved) ─────────────────────────────
+  if (email === 'testdoctor@curesense.com' && password === 'Doctor@Test2024') {
+    const tokens = generateTokens('testdoctor-static', 'doctor');
+    return {
+      user: {
+        _id: 'testdoctor-static',
+        email: 'testdoctor@curesense.com',
+        role: 'doctor',
+        isActive: true,
+        isApproved: true,
+        accountStatus: 'active',
+        profile: { firstName: 'Test', lastName: 'Doctor', specialization: 'General Physician' },
+      },
+      ...tokens,
+    };
+  }
+
   const user = await User.findOne({ email }).select('+password +refreshToken');
   if (!user) throw createError('Invalid credentials', 401);
 
@@ -65,6 +113,7 @@ const login = async (email, password) => {
 };
 
 const logout = async (userId) => {
+  if (STATIC_PROFILES[userId]) return;
   await User.findByIdAndUpdate(userId, { $unset: { refreshToken: 1 } });
   logInteraction(userId, 'logout');
 };
@@ -75,6 +124,10 @@ const refreshTokens = async (token) => {
     payload = verifyRefreshToken(token);
   } catch {
     throw createError('Invalid refresh token', 401);
+  }
+
+  if (STATIC_PROFILES[payload.userId]) {
+    return generateTokens(payload.userId, STATIC_PROFILES[payload.userId].role);
   }
 
   const user = await User.findById(payload.userId).select('+refreshToken');
@@ -126,6 +179,7 @@ const resetPassword = async (token, newPassword) => {
 // ─── Profile ─────────────────────────────────────────────────────────────────
 
 const getProfile = async (userId) => {
+  if (STATIC_PROFILES[userId]) return STATIC_PROFILES[userId];
   const user = await User.findById(userId);
   if (!user) throw createError('User not found', 404);
   return user;

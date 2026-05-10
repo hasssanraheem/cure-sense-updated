@@ -40,7 +40,13 @@ export default function Login() {
       else if (user.role === 'doctor') navigate('/doctor/dashboard');
       else setError('This portal is for doctors and administrators only.');
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid credentials. Please try again.');
+      const data = err.response?.data;
+      if (data?.errors) {
+        const fieldErrors = Object.values(data.errors).flat().join(' · ');
+        setError(`Validation: ${fieldErrors}`);
+      } else {
+        setError(data?.message || 'Invalid credentials. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -194,12 +200,18 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="text-center text-sm text-slate-500 mt-6">
-            Don't have an account?{' '}
-            <Link to="/register" className="text-primary-600 font-semibold hover:text-primary-700">
-              Register
-            </Link>
-          </p>
+          {role === 'doctor' ? (
+            <p className="text-center text-sm text-slate-500 mt-6">
+              Don't have an account?{' '}
+              <Link to="/register" className="text-primary-600 font-semibold hover:text-primary-700">
+                Register
+              </Link>
+            </p>
+          ) : (
+            <p className="text-center text-sm text-slate-400 mt-6">
+              Administrator accounts are provisioned by your system administrator.
+            </p>
+          )}
 
           <p className="text-center text-xs text-slate-400 mt-6 pt-6 border-t border-slate-100">
             Authorized healthcare professionals only.

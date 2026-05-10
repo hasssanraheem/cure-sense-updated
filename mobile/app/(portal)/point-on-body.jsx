@@ -8,9 +8,9 @@ import { useRouter } from 'expo-router';
 import Svg, { Ellipse, Rect, G } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { setPendingSymptomText } from '../../src/bodySymptomState';
+import { COLORS } from '../../src/theme';
 
 const { width: SW, height: SH } = Dimensions.get('window');
-const TEAL = '#0891b2';
 
 const SYMPTOM_GROUPS = {
   head: {
@@ -190,8 +190,8 @@ export default function PointOnBody() {
           {parts.map(part => {
             const isSelected = (selectedParts[part.id]?.length ?? 0) > 0;
             const isActive = activePart?.id === part.id && showSymptoms;
-            const fill = isSelected ? TEAL : isActive ? '#cffafe' : '#f1f5f9';
-            const stroke = isSelected || isActive ? TEAL : '#cbd5e1';
+            const fill = isSelected ? COLORS.clinical : isActive ? '#cffafe' : '#f1f5f9';
+            const stroke = isSelected || isActive ? COLORS.clinical : '#cbd5e1';
             const strokeW = isSelected || isActive ? 2 : 1.5;
 
             return (
@@ -264,7 +264,7 @@ export default function PointOnBody() {
                       {item}
                     </Text>
                     {chosen
-                      ? <Ionicons name="checkmark-circle" size={22} color={TEAL} />
+                      ? <Ionicons name="checkmark-circle" size={22} color={COLORS.clinical} />
                       : <Ionicons name="ellipse-outline" size={22} color="#cbd5e1" />
                     }
                   </TouchableOpacity>
@@ -338,7 +338,7 @@ const styles = StyleSheet.create({
     borderTopColor: '#e2e8f0',
   },
   summaryText:   { fontSize: 14, color: '#475569', flex: 1 },
-  confirmBtn:    { backgroundColor: TEAL, paddingHorizontal: 24, paddingVertical: 11, borderRadius: 10 },
+  confirmBtn:    { backgroundColor: COLORS.clinical, paddingHorizontal: 24, paddingVertical: 11, borderRadius: 10 },
   confirmBtnOff: { backgroundColor: '#cbd5e1' },
   confirmBtnText:{ fontSize: 15, fontWeight: '700', color: '#fff' },
 
@@ -372,5 +372,5 @@ const styles = StyleSheet.create({
     borderBottomColor: '#f8fafc',
   },
   symptomLabel:       { fontSize: 15, color: '#334155' },
-  symptomLabelChosen: { color: TEAL, fontWeight: '600' },
+  symptomLabelChosen: { color: COLORS.clinical, fontWeight: '600' },
 });

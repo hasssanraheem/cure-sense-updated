@@ -4,7 +4,7 @@ services:
     container_name: curesense-mongo
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "27018:27017"
     volumes:
       - mongo_data:/data/db
     environment:
@@ -28,34 +28,36 @@ services:
       mongo:
         condition: service_healthy
 
-  transcriber:
-    build:
-      context: ./transcriber
-      dockerfile: Dockerfile
-    container_name: curesense-transcriber
-    restart: unless-stopped
-    ports:
-      - "45054:45054"
-    environment:
-      - TRANSCRIBER_PORT=45054
-      - NODE_ENV=production
-    networks:
-      - curesense-network
-    healthcheck:
-      test: ["CMD", "node", "-e", "require('net').createConnection(45054,'localhost').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-    develop:
-      watch:
-        - action: sync
-          path: ./transcriber
-          target: /app
-          ignore:
-            - node_modules/
-        - action: rebuild
-          path: ./transcriber/package.json
+  # Transcriber service disabled — Whisper now runs on Kaggle
+  # Keep this block as reference for local setup if needed
+  # transcriber:
+  #   build:
+  #     context: ./transcriber
+  #     dockerfile: Dockerfile
+  #   container_name: curesense-transcriber
+  #   restart: unless-stopped
+  #   ports:
+  #     - "45054:45054"
+  #   environment:
+  #     - TRANSCRIBER_PORT=45054
+  #     - NODE_ENV=production
+  #   networks:
+  #     - curesense-network
+  #   healthcheck:
+  #     test: ["CMD", "node", "-e", "require('net').createConnection(45054,'localhost').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+  #     interval: 15s
+  #     timeout: 5s
+  #     retries: 5
+  #     start_period: 15s
+  #   develop:
+  #     watch:
+  #       - action: sync
+  #         path: ./transcriber
+  #         target: /app
+  #         ignore:
+  #           - node_modules/
+  #       - action: rebuild
+  #         path: ./transcriber/package.json
 
   backend:
     build: ./backend
@@ -67,16 +69,9 @@ services:
       - ./backend/.env
     environment:
       - MONGODB_URI=mongodb://mongo:27017/curesense
-      - TRANSCRIBER_HOST=transcriber
-      - TRANSCRIBER_PORT=45054
     depends_on:
       mongo:
         condition: service_healthy
-      transcriber:
-        condition: service_healthy
-    networks:
-      - default
-      - curesense-network
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:5000/health || exit 1"]
       interval: 15s
@@ -123,11 +118,9 @@ services:
         - action: rebuild
           path: ./mobile/src
         - action: rebuild
+          path: ./mobile/app
+        - action: rebuild
           path: ./mobile/package.json
-
-networks:
-  curesense-network:
-    driver: bridge
 
 volumes:
   mongo_data:

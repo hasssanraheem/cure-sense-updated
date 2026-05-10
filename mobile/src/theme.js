@@ -3,6 +3,8 @@ export const COLORS = {
   primaryDark: '#1d4ed8',
   primaryLight: '#eff6ff',
   primaryBorder: '#bfdbfe',
+  clinical: '#0891b2',      // AI assistant / chat accent
+  clinicalLight: '#e0f2fe', // AI avatar background
   white: '#ffffff',
   gray50: '#f9fafb',
   gray100: '#f3f4f6',

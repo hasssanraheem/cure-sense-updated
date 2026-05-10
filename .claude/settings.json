@@ -6,7 +6,8 @@
       "Bash(echo \"PID: $!\")",
       "Bash(pkill -f \"expo start\")",
       "Read(//tmp/**)",
-      "Bash(jobs)"
+      "Bash(jobs)",
+      "Bash(mongosh mongodb://localhost:27017 --quiet --eval ' *)"
     ]
   }
 }

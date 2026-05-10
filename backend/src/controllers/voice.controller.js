@@ -1,16 +1,11 @@
 'use strict';
 
-const path = require('path');
 const fs   = require('fs');
+const path = require('path');
 const { v4: uuidv4 } = require('uuid');
-const ffmpeg = require('fluent-ffmpeg');
-const { transcriptionClient } = require('../services/transcription.client');
+const Groq = require('groq-sdk');
 
-// fluent-ffmpeg auto-detects the system ffmpeg binary (installed via apk in Docker,
-// or brew/apt on a dev machine). ffmpeg-static ships a glibc binary that won't run
-// on Alpine's musl libc, so we rely on the system binary instead.
-
-const ALLOWED_EXTS = new Set(['mp3', 'wav', 'm4a', 'webm']);
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
 const MIME_TO_EXT = {
   'audio/mpeg':  'mp3',
@@ -22,64 +17,62 @@ const MIME_TO_EXT = {
   'audio/m4a':   'm4a',
   'audio/webm':  'webm',
   'video/webm':  'webm',
+  'audio/ogg':   'ogg',
+  'audio/flac':  'flac',
 };
 
 function resolveExt(file) {
   const fromName = path.extname(file.originalname ?? '').slice(1).toLowerCase();
   if (fromName) return fromName;
-  return MIME_TO_EXT[file.mimetype?.toLowerCase()] ?? '';
+  return MIME_TO_EXT[file.mimetype?.toLowerCase()] ?? 'm4a';
 }
 
-function convertToWav(inputPath, outputPath) {
-  return new Promise((resolve, reject) => {
-    ffmpeg(inputPath)
-      .audioFrequency(16_000)
-      .audioChannels(1)
-      .audioCodec('pcm_s16le')
-      .format('wav')
-      .on('end', resolve)
-      .on('error', reject)
-      .save(outputPath);
-  });
-}
-
-const transcribeAudio = async (req, res) => {
+// POST /api/v1/voice/transcribe
+// Accepts any audio format Whisper supports (m4a, mp3, wav, webm, …).
+// Sends the file to Groq Whisper — no ffmpeg or external server required.
+const transcribeAudio = async (req, res, next) => {
   if (!req.file) {
     return res.status(400).json({ success: false, error: 'No audio file provided (field: audio)' });
   }
 
-  const ext = resolveExt(req.file);
-
-  if (!ALLOWED_EXTS.has(ext)) {
-    return res.status(400).json({
-      success: false,
-      error: `Unsupported audio format "${ext || req.file.mimetype}". Allowed: ${[...ALLOWED_EXTS].join(', ')}`,
-    });
-  }
-
-  const id         = uuidv4();
-  const inputPath  = `/tmp/${id}.${ext}`;
-  const outputPath = `/tmp/${id}.wav`;
+  const ext     = resolveExt(req.file);
+  const tmpPath = `/tmp/${uuidv4()}.${ext}`;
+  const t0      = Date.now();
 
   try {
-    fs.writeFileSync(inputPath, req.file.buffer);
-    await convertToWav(inputPath, outputPath);
-    const wavBuffer = fs.readFileSync(outputPath);
+    fs.writeFileSync(tmpPath, req.file.buffer);
 
-    const result = await transcriptionClient.transcribe(wavBuffer, 'wav');
+    // Urdu transcription
+    const transcription = await groq.audio.transcriptions.create({
+      file:            fs.createReadStream(tmpPath),
+      model:           'whisper-large-v3',
+      language:        'ur',
+      response_format: 'json',
+      temperature:     0.0,
+    });
+    const urduText = transcription.text?.trim() ?? '';
+
+    // Urdu → English translation (needs a fresh stream)
+    const translation = await groq.audio.translations.create({
+      file:            fs.createReadStream(tmpPath),
+      model:           'whisper-large-v3',
+      response_format: 'json',
+      temperature:     0.0,
+    });
+    const englishText = translation.text?.trim() ?? '';
 
     res.status(200).json({
       success:        true,
-      englishText:    result.englishText,
-      urduText:       result.urduText,
-      processingTime: result.processingTime,
-      methodUsed:     result.methodUsed,
-      wordTimestamps: result.wordTimestamps,
+      englishText,
+      urduText,
+      processingTime: ((Date.now() - t0) / 1000).toFixed(2),
+      methodUsed:     'groq-whisper-large-v3',
+      wordTimestamps: [],
     });
+  } catch (err) {
+    next(err);
   } finally {
-    for (const p of [inputPath, outputPath]) {
-      try { fs.unlinkSync(p); } catch { /* already removed or never created */ }
-    }
+    try { fs.unlinkSync(tmpPath); } catch { /* already removed */ }
   }
 };
 
